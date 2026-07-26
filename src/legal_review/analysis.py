@@ -98,7 +98,10 @@ def _finding(
 class ReviewEngine:
     def __init__(self, parser: DocxParser | None = None) -> None:
         self.parser = parser or DocxParser()
-        self.spellchecker = SpellChecker(language="en")
+        try:
+            self.spellchecker: SpellChecker | None = SpellChecker(language="en")
+        except (FileNotFoundError, OSError, ValueError):
+            self.spellchecker = None
 
     def analyse_paths(self, paths: list[str | Path]) -> AnalysisResult:
         documents = [self.parser.parse(path) for path in paths]
@@ -415,25 +418,26 @@ class ReviewEngine:
                         document, block.text, block.location.label(),
                         suggestion=f"Consider '{correction}'.",
                     ))
-            for token in SPELLING_TOKEN_RE.findall(block.text):
-                normalised = token.casefold().strip("-'")
-                if not self._should_check_spelling(token, normalised, known_words):
-                    continue
-                if normalised not in self.spellchecker.unknown([normalised]):
-                    continue
-                key = (normalised, block.id)
-                if key in emitted_spellings:
-                    continue
-                emitted_spellings.add(key)
-                suggestion = self.spellchecker.correction(normalised)
-                if not suggestion or suggestion == normalised:
-                    continue
-                findings.append(_finding(
-                    "proofreading.spelling", "Spelling & Grammar", "warning", 0.9,
-                    f"Possible spelling mistake: '{token}'.",
-                    document, block.text, block.location.label(),
-                    suggestion=f"Consider '{suggestion}'. Confirm against the defined terms and intended legal names.",
-                ))
+            if self.spellchecker is not None:
+                for token in SPELLING_TOKEN_RE.findall(block.text):
+                    normalised = token.casefold().strip("-'")
+                    if not self._should_check_spelling(token, normalised, known_words):
+                        continue
+                    if normalised not in self.spellchecker.unknown([normalised]):
+                        continue
+                    key = (normalised, block.id)
+                    if key in emitted_spellings:
+                        continue
+                    emitted_spellings.add(key)
+                    suggestion = self.spellchecker.correction(normalised)
+                    if not suggestion or suggestion == normalised:
+                        continue
+                    findings.append(_finding(
+                        "proofreading.spelling", "Spelling & Grammar", "warning", 0.9,
+                        f"Possible spelling mistake: '{token}'.",
+                        document, block.text, block.location.label(),
+                        suggestion=f"Consider '{suggestion}'. Confirm against the defined terms and intended legal names.",
+                    ))
             repeated = REPEATED_WORD_RE.search(block.text)
             if repeated:
                 findings.append(_finding(

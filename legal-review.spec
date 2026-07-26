@@ -1,10 +1,12 @@
 # -*- mode: python ; coding: utf-8 -*-
 
+from PyInstaller.utils.hooks import collect_data_files
+
 a = Analysis(
     ["run_gui.py"],
     pathex=["src"],
     binaries=[],
-    datas=[],
+    datas=collect_data_files("spellchecker", includes=["resources/en.json.gz"]),
     hiddenimports=[
         "PySide6.QtCore",
         "PySide6.QtGui",
