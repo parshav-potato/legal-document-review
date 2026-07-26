@@ -272,7 +272,7 @@ class MainWindow(QMainWindow):
         instructions.setWordWrap(True)
         layout.addWidget(instructions)
 
-        input_splitter = QSplitter(Qt.Horizontal)
+        self.mapping_input_panel = QSplitter(Qt.Horizontal)
         source_panel = QWidget()
         source_layout = QVBoxLayout(source_panel)
         source_layout.addWidget(QLabel("<b>1. Reference document</b><br>Select one DOCX or text-based PDF."))
@@ -296,15 +296,17 @@ class MainWindow(QMainWindow):
             "Numbered items are treated as separate concepts."
         )
         text_layout.addWidget(self.mapping_text, 1)
-        input_splitter.addWidget(source_panel)
-        input_splitter.addWidget(text_panel)
-        input_splitter.setStretchFactor(0, 1)
-        input_splitter.setStretchFactor(1, 1)
-        input_splitter.setSizes([500, 700])
-        input_splitter.setMaximumHeight(245)
-        layout.addWidget(input_splitter)
+        self.mapping_input_panel.addWidget(source_panel)
+        self.mapping_input_panel.addWidget(text_panel)
+        self.mapping_input_panel.setStretchFactor(0, 1)
+        self.mapping_input_panel.setStretchFactor(1, 1)
+        self.mapping_input_panel.setSizes([500, 700])
+        self.mapping_input_panel.setMaximumHeight(245)
+        layout.addWidget(self.mapping_input_panel)
 
         action_row = QHBoxLayout()
+        self.mapping_inputs_button = QPushButton("Hide inputs")
+        self.mapping_inputs_button.clicked.connect(self.toggle_mapping_inputs)
         self.mapping_progress = QProgressBar()
         self.mapping_progress.setRange(0, 1)
         self.mapping_progress.setValue(0)
@@ -313,6 +315,7 @@ class MainWindow(QMainWindow):
         self.mapping_export_button = QPushButton("Export mapping package")
         self.mapping_export_button.setEnabled(False)
         self.mapping_export_button.clicked.connect(self.export_mapping)
+        action_row.addWidget(self.mapping_inputs_button)
         action_row.addWidget(self.mapping_progress, 1)
         action_row.addWidget(self.mapping_button)
         action_row.addWidget(self.mapping_export_button)
@@ -328,6 +331,11 @@ class MainWindow(QMainWindow):
         )
         layout.addWidget(self.mapping_preview, 1)
         return tab
+
+    def toggle_mapping_inputs(self) -> None:
+        visible = not self.mapping_input_panel.isHidden()
+        self.mapping_input_panel.setVisible(not visible)
+        self.mapping_inputs_button.setText("Show inputs" if visible else "Hide inputs")
 
     def add_files(self) -> None:
         paths, _ = QFileDialog.getOpenFileNames(self, "Select legal documents", "", "Word documents (*.docx)")

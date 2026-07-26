@@ -19,3 +19,10 @@ def test_preview_is_side_by_side(qtbot):
     assert window.mapping_preview.parent() is not None
     assert window.mapping_path.isReadOnly()
     assert window.mapping_export_button.isEnabled() is False
+    assert window.mapping_input_panel.isHidden() is False
+    window.toggle_mapping_inputs()
+    assert window.mapping_input_panel.isHidden() is True
+    assert window.mapping_inputs_button.text() == "Show inputs"
+    window.toggle_mapping_inputs()
+    assert window.mapping_input_panel.isHidden() is False
+    assert window.mapping_inputs_button.text() == "Hide inputs"
