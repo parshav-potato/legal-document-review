@@ -7,6 +7,8 @@ from datetime import datetime, timezone
 from difflib import SequenceMatcher
 from pathlib import Path
 
+from spellchecker import SpellChecker
+
 from .docx_parser import DocxParser
 from .models import AnalysisResult, Clause, Document, Finding, Reference
 
@@ -32,9 +34,28 @@ GRAMMAR_RULES = (
     (re.compile(r"\bin\s+accordance\s+to\b", re.IGNORECASE), "in accordance with"),
     (re.compile(r"\bcomprises?\s+of\b", re.IGNORECASE), "comprises"),
     (re.compile(r"\bagreement\s+hereof\b", re.IGNORECASE), "Agreement"),
+    (re.compile(r"\bsubject\s+to\s+the\s+applicable\s+laws\b", re.IGNORECASE), "subject to Applicable Laws"),
+    (re.compile(r"\bin\s+the\s+event\s+where\b", re.IGNORECASE), "in the event that"),
+    (re.compile(r"\bshall\s+be\s+entitled\s+to\s+be\b", re.IGNORECASE), "shall be entitled to"),
+    (re.compile(r"\bthe\s+same\s+shall\s+be\b", re.IGNORECASE), "it shall be"),
 )
 TOKEN_RE = re.compile(r"[A-Za-z][A-Za-z'-]{2,}|\d+(?:\.\d+)*")
+SPELLING_TOKEN_RE = re.compile(r"\b[A-Za-z][A-Za-z'-]{2,}\b")
 NUMBER_RE = re.compile(r"(?:INR|Rs\.?|USD|\$)?\s*\d[\d,]*(?:\.\d+)?%?|\b(?:one|two|three|four|five|six|seven|eight|nine|ten|thirty|fifty)\b", re.IGNORECASE)
+LEGAL_WORDS = {
+    "adviser", "advisers", "advisory", "affiliate", "affiliates", "allotment", "annexure",
+    "annexures", "appointee", "appointees", "arbitrator", "arbitration", "assign", "assigns",
+    "authorisation", "authorisations", "authorise", "authorised", "beneficiary", "beneficiaries",
+    "bona", "fide", "capitalisation", "capitalised", "capitalisation", "certificated", "circulars",
+    "co-investment", "co-investments", "contributory", "contributor", "contributors", "custodian",
+    "custodians", "dematerialised", "dematerialisation", "disbursal", "disbursement", "divestment",
+    "divestments", "enforceability", "enforceable", "hereby", "herein", "hereinafter", "hereof",
+    "hereto", "hereunder", "indemnified", "indemnify", "indemnity", "inter", "alia", "investee",
+    "jurisdictional", "malfeasance", "memorandum", "mutatis", "mutandis", "non-binding",
+    "notwithstanding", "pursuant", "reclassification", "reclassify", "reinstated", "remuneration",
+    "severally", "subclass", "subclasses", "subsequent", "trustee", "trusteeship", "undertaking",
+    "undertakings", "valuer", "valuers", "winding-up",
+}
 
 
 def _excerpt(text: str, limit: int = 500) -> str:
@@ -77,6 +98,7 @@ def _finding(
 class ReviewEngine:
     def __init__(self, parser: DocxParser | None = None) -> None:
         self.parser = parser or DocxParser()
+        self.spellchecker = SpellChecker(language="en")
 
     def analyse_paths(self, paths: list[str | Path]) -> AnalysisResult:
         documents = [self.parser.parse(path) for path in paths]
@@ -379,6 +401,8 @@ class ReviewEngine:
 
     def _proofread(self, document: Document) -> list[Finding]:
         findings: list[Finding] = []
+        known_words = self._spelling_known_words(document)
+        emitted_spellings: set[tuple[str, str]] = set()
         for block in document.blocks:
             if block.location.part.startswith("comment:"):
                 continue
@@ -391,6 +415,25 @@ class ReviewEngine:
                         document, block.text, block.location.label(),
                         suggestion=f"Consider '{correction}'.",
                     ))
+            for token in SPELLING_TOKEN_RE.findall(block.text):
+                normalised = token.casefold().strip("-'")
+                if not self._should_check_spelling(token, normalised, known_words):
+                    continue
+                if normalised not in self.spellchecker.unknown([normalised]):
+                    continue
+                key = (normalised, block.id)
+                if key in emitted_spellings:
+                    continue
+                emitted_spellings.add(key)
+                suggestion = self.spellchecker.correction(normalised)
+                if not suggestion or suggestion == normalised:
+                    continue
+                findings.append(_finding(
+                    "proofreading.spelling", "Spelling & Grammar", "warning", 0.9,
+                    f"Possible spelling mistake: '{token}'.",
+                    document, block.text, block.location.label(),
+                    suggestion=f"Consider '{suggestion}'. Confirm against the defined terms and intended legal names.",
+                ))
             repeated = REPEATED_WORD_RE.search(block.text)
             if repeated:
                 findings.append(_finding(
@@ -403,7 +446,7 @@ class ReviewEngine:
                 match = pattern.search(block.text)
                 if match:
                     findings.append(_finding(
-                        "proofreading.grammar", "Proofreading", "warning", 0.96,
+                        "proofreading.grammar", "Spelling & Grammar", "warning", 0.96,
                         f"Possible grammar issue: '{match.group(0)}'.",
                         document, block.text, block.location.label(),
                         suggestion=f"Consider '{replacement}'.",
@@ -433,6 +476,34 @@ class ReviewEngine:
                     suggestion="Consider splitting the sentence without changing legal effect.",
                 ))
         return findings
+
+    @staticmethod
+    def _spelling_known_words(document: Document) -> set[str]:
+        known = set(LEGAL_WORDS)
+        known.update(token.casefold() for token in SPELLING_TOKEN_RE.findall(document.name))
+        for definition in document.definitions:
+            known.update(token.casefold() for token in SPELLING_TOKEN_RE.findall(definition.term))
+        title_case_counts: Counter[str] = Counter()
+        for block in document.blocks:
+            if block.location.part.startswith("comment:"):
+                continue
+            for token in SPELLING_TOKEN_RE.findall(block.text):
+                if token.isupper():
+                    known.add(token.casefold())
+                elif token[:1].isupper() and token[1:].islower() and len(token) > 3:
+                    title_case_counts[token.casefold()] += 1
+        known.update(token for token, count in title_case_counts.items() if count >= 2)
+        return known
+
+    @staticmethod
+    def _should_check_spelling(token: str, normalised: str, known_words: set[str]) -> bool:
+        if len(normalised) < 4 or normalised in known_words:
+            return False
+        if token.isupper() or any(character.isdigit() for character in token):
+            return False
+        if "-" in token or "'" in token:
+            return False
+        return True
 
     def _structure(self, document: Document) -> list[Finding]:
         findings: list[Finding] = []

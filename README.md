@@ -2,7 +2,7 @@
 
 Local Windows application for:
 
-- **Review:** analyse related DOCX files and export interactive reports and highlighted copies.
+- **Review:** analyse related DOCX files for references, consistency, spelling, grammar, and drafting issues; export interactive reports and highlighted copies.
 - **Mapping:** map pasted legal concepts against one DOCX or text-based PDF.
 
 Documents stay local and source files are not modified.

@@ -12,6 +12,7 @@ a = Analysis(
         "PySide6.QtWebEngineCore",
         "PySide6.QtWebEngineWidgets",
         "pypdf",
+        "spellchecker",
     ],
     hookspath=[],
     hooksconfig={},
