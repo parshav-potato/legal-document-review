@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=75", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "legal-document-review"
+version = "0.1.0"
+description = "Local Windows desktop review tool for related legal DOCX files"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+  "lxml>=5.3,<7",
+  "pypdf>=5.0,<7",
+  "PySide6>=6.8,<7",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.3,<9",
+  "pytest-qt>=4.4,<5",
+  "pyinstaller>=6.11,<7",
+]
+
+[project.scripts]
+legal-review = "legal_review.cli:main"
+legal-review-gui = "legal_review.app:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

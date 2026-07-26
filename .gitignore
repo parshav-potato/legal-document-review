@@ -1,0 +1,27 @@
+# Client and input documents
+*.docx
+*.pdf
+
+# Generated reports and packaged applications
+review-output*/
+mapping-example*/
+release*/
+build*/
+dist/
+*.exe
+
+# Python and test artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.coverage
+htmlcov/
+.venv/
+venv/
+
+# Editor and operating-system files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
